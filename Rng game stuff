@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Tiny RNG Pack Opener</title>
+<style>
+  :root{
+    --bg:#0f1724; --card:#0b1220; --muted:#9aa6b2; --accent:#7c5cff;
+    --common:#bfc7d2; --rare:#63b3ff; --epic:#b388f6; --legend:#ffd36b;
+  }
+  *{box-sizing:border-box;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;}
+  body{margin:0;background:linear-gradient(180deg,var(--bg) 0%, #071023 100%);color:#e6eef6;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;}
+  .wrap{width:100%;max-width:960px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;padding:18px;box-shadow:0 6px 30px rgba(2,6,23,0.6);}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;}
+  h1{font-size:1.1rem;margin:0;color:#fff}
+  .controls{display:flex;gap:8px;align-items:center;}
+  button{background:var(--accent);border:none;color:white;padding:10px 14px;border-radius:8px;font-weight:600;cursor:pointer;}
+  button.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted);font-weight:600;}
+  .board{display:grid;grid-template-columns:1fr 340px;gap:14px;}
+  .main{background:var(--card);padding:14px;border-radius:10px;min-height:380px;display:flex;flex-direction:column;gap:12px;}
+  .reel{background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005));border-radius:10px;padding:18px;display:flex;flex-wrap:wrap;gap:12px;align-content:flex-start;justify-content:center;}
+  .slot{width:120px;height:140px;border-radius:8px;background:#071026;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--muted);box-shadow:inset 0 -4px 12px rgba(0,0,0,0.6);}
+  .slot .name{font-weight:700;margin-top:8px}
+  .slot.common{border:2px solid rgba(255,255,255,0.03)}
+  .slot.rare{border:2px solid rgba(99,179,255,0.16)}
+  .slot.epic{border:2px solid rgba(179,136,246,0.16)}
+  .slot.legend{border:2px solid rgba(255,211,107,0.18)}
+  .sidebar{background:var(--card);padding:12px;border-radius:10px;display:flex;flex-direction:column;gap:12px;}
+  .stats{display:flex;flex-direction:column;gap:8px;}
+  .small{font-size:0.85rem;color:var(--muted)}
+  .rar-row{display:flex;justify-content:space-between;align-items:center;padding:8px;border-radius:8px;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005));}
+  .green{color:#9ef0a7}
+  .inventory{max-height:260px;overflow:auto;padding:6px;border-radius:8px;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005));}
+  .inv-item{display:flex;justify-content:space-between;padding:6px;border-bottom:1px dashed rgba(255,255,255,0.02);font-size:0.9rem;color:var(--muted)}
+  footer{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:0.85rem;color:var(--muted)}
+  @media(max-width:880px){.board{grid-template-columns:1fr;}.slot{width:100px;height:120px}}
+  .glow{box-shadow:0 6px 30px rgba(124,92,255,0.12);border:1px solid rgba(124,92,255,0.12);}
+  .big-rarity{font-weight:800;font-size:1.05rem}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>✨ Tiny RNG Pack Opener</h1>
+      <div class="controls">
+        <button id="roll1">Roll ×1</button>
+        <button id="roll10">Roll ×10</button>
+        <button class="secondary" id="reset">Reset Data</button>
+      </div>
+    </header>
+
+    <div class="board">
+      <main class="main">
+        <div class="small">Results</div>
+        <div id="reel" class="reel" aria-live="polite" aria-atomic="true">
+          <!-- slots appended here -->
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;">
+          <div class="small">RNG seed visual:</div>
+          <div id="seed" class="small green">---</div>
+        </div>
+
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:auto">
+          <div class="small">Tip: Save as a file and open in browser to play.</div>
+        </div>
+      </main>
+
+      <aside class="sidebar">
+        <div class="stats">
+          <div class="rar-row"><div>Common</div><div id="p-common" class="small">70%</div></div>
+          <div class="rar-row"><div>Rare</div><div id="p-rare" class="small">20%</div></div>
+          <div class="rar-row"><div>Epic</div><div id="p-epic" class="small">8%</div></div>
+          <div class="rar-row"><div>Legendary</div><div id="p-legend" class="small">2%</div></div>
+        </div>
+
+        <div>
+          <div class="small">Inventory (local)</div>
+          <div id="inventory" class="inventory"></div>
+        </div>
+
+        <div>
+          <div class="small">Local leaderboard (best luck score)</div>
+          <div id="leaderboard" class="inventory"></div>
+        </div>
+      </aside>
+    </div>
+
+    <footer>
+      <div class="small">Probabilities are adjustable inside the JS. This demo uses a 70/20/8/2 split.</div>
+      <div class="small">Guaranteed: at least one Rare in a ×10 pull.</div>
+    </footer>
+  </div>
+
+<script>
+/*
+  Tiny RNG Pack Opener
+  - Save as index.html and open.
+  - Modify the 'rarities' object to change probabilities (must sum to 1).
+  - Guarantees at least one 'Rare' or better in a 10-roll.
+*/
+
+(function(){
+  // ---------- CONFIG ----------
+  // Rarities and their probabilities (must sum to 1.0)
+  const rarities = [
+    { id: 'legend', name: 'Legendary', prob: 0.02 },
+    { id: 'epic',   name: 'Epic',      prob: 0.08 },
+    { id: 'rare',   name: 'Rare',      prob: 0.20 },
+    { id: 'common', name: 'Common',    prob: 0.70 },
+  ];
+  // Optionally modify the items pool for variety (each item references a rarity id)
+  const pool = [
+    { name: 'Iron Dagger', rarity: 'common' },
+    { name: 'Wooden Shield', rarity: 'common' },
+    { name: 'Traveler Hat', rarity: 'common' },
+    { name: 'Sapphire Ring', rarity: 'rare' },
+    { name: 'Bronze Idol', rarity: 'rare' },
+    { name: 'Emerald Amulet', rarity: 'epic' },
+    { name: 'Dragonfire Blade', rarity: 'legend' },
+  ];
+
+  // ---------- UTILITIES ----------
+  const $ = sel => document.querySelector(sel);
+  const getById = id => rarities.find(r => r.id === id);
+
+  // Validate probs sum to 1 (within 1e-6)
+  const totalProb = rarities.reduce((s, r) => s + r.prob, 0);
+  if (Math.abs(totalProb - 1.0) > 1e-6) {
+    console.warn('Rarity probabilities do not sum to 1.0. They sum to', totalProb);
+  }
+
+  // make cumulative distribution for selection
+  const cdf = (function(){
+    const arr = [];
+    let acc = 0;
+    for (let r of rarities) {
+      acc += r.prob;
+      arr.push({ id: r.id, cutoff: acc });
+    }
+    return arr;
+  })();
+
+  // Pseudorandom helper — uses crypto if available for fairness visualization
+  function rand() {
+    if (window.crypto && crypto.getRandomValues) {
+      const buf = new Uint32Array(1);
+      crypto.getRandomValues(buf);
+      // map to [0,1)
+      return (buf[0] / (0xFFFFFFFF + 1));
+    } else {
+      return Math.random();
+    }
+  }
+
+  // pick rarity based on cdf
+  function pickRarity() {
+    const r = rand();
+    for (let e of cdf) {
+      if (r < e.cutoff) return e.id;
+    }
+    return cdf[cdf.length - 1].id;
+  }
+
+  // pick a random item from pool given rarity
+  function pickItemForRarity(rarityId) {
+    const candidates = pool.filter(p => p.rarity === rarityId);
+    if (candidates.length === 0) {
+      // fallback: pick any
+      return pool[Math.floor(rand() * pool.length)];
+    }
+    return candidates[Math.floor(rand() * candidates.length)];
+  }
+
+  // ---------- STORAGE ----------
+  const STORAGE_KEY = 'tiny-rng-opener-v1';
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return { inventory: [], pulls: 0, stats: {} , leaderboard: []};
+      return JSON.parse(raw);
+    } catch (e) {
+      return { inventory: [], pulls: 0, stats: {}, leaderboard: []};
+    }
+  }
+  function saveState(s) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+  }
+  let state = loadState();
+
+  // ---------- UI ----------
+  const reel = $('#reel');
+  const invEl = $('#inventory');
+  const lbEl = $('#leaderboard');
+  const seedEl = $('#seed');
+
+  // show probability text in sidebar
+  function updateProbUI(){
+    for (let r of rarities){
+      const el = $(`#p-${r.id}`);
+      if (el) el.textContent = (r.prob * 100).toFixed(2) + '%';
+    }
+  }
+  updateProbUI();
+
+  // render inventory & leaderboard
+  function renderInventory(){
+    invEl.innerHTML = '';
+    if (state.inventory.length === 0) {
+      invEl.innerHTML = '<div class="inv-item">(empty)</div>';
+      return;
+    }
+    // show newest first
+    [...state.inventory].reverse().forEach(item => {
+      const d = document.createElement('div');
+      d.className = 'inv-item';
+      d.innerHTML = `<div>${item.name}<div class="small" style="color:var(--muted)">${item.rarity}</div></div><div class="small">${new Date(item.t).toLocaleString()}</div>`;
+      invEl.appendChild(d);
+    });
+  }
+
+  function renderLeaderboard(){
+    lbEl.innerHTML = '';
+    const list = state.leaderboard || [];
+    if (!list.length) {
+      lbEl.innerHTML = '<div class="inv-item">(no scores yet)</div>';
+      return;
+    }
+    list.slice(0,10).forEach(entry => {
+      const d = document.createElement('div');
+      d.className = 'inv-item';
+      d.innerHTML = `<div style="font-weight:700">${entry.score} points</div><div class="small">${new Date(entry.t).toLocaleString()}</div>`;
+      lbEl.appendChild(d);
+    });
+  }
+
+  function saveScore(score){
+    state.leaderboard = state.leaderboard || [];
+    state.leaderboard.push({ score, t: Date.now() });
+    // sort desc
+    state.leaderboard.sort((a,b) => b.score - a.score);
+    // keep top 50
+    state.leaderboard = state.leaderboard.slice(0,50);
+    saveState(state);
+  }
+
+  function addToInventory(item){
+    state.inventory = state.inventory || [];
+    state.inventory.push(item);
+    state.pulls = (state.pulls || 0) + 1;
+    state.stats = state.stats || {};
+    state.stats[item.rarity] = (state.stats[item.rarity]||0) + 1;
+    saveState(state);
+  }
+
+  // render a slot element for reveal
+  function makeSlot(item, fast=false){
+    const el = document.createElement('div');
+    el.className = `slot ${item.rarity}`;
+    el.innerHTML = `<div style="font-size:0.95rem;font-weight:800" class="big-rarity">${item.rarity.toUpperCase()}</div><div class="name">${item.name}</div>`;
+    if (item.rarity === 'legend') el.classList.add('glow');
+    if (fast) el.style.opacity = 0;
+    return el;
+  }
+
+  // animation reveal helper (simple)
+  function revealSequence(items, onDone){
+    reel.innerHTML = '';
+    seedEl.textContent = Math.random().toString(36).slice(2,10); // quick visible "seed"
+    const nodes = items.map(it => makeSlot(it, true));
+    nodes.forEach(n => reel.appendChild(n));
+
+    // staggered fade-in
+    nodes.forEach((n, i) => {
+      setTimeout(()=> { n.style.transition = 'opacity 280ms ease, transform 320ms cubic-bezier(.22,.9,.22,1)'; n.style.opacity = 1; n.style.transform = 'translateY(-4px)'; }, i*180);
+    });
+
+    // final callback after animation
+    const totalMS = (items.length - 1)*180 + 400;
+    setTimeout(()=> onDone && onDone(), totalMS + 40);
+  }
+
+  // ---------- PULL LOGIC ----------
+  // rollOnce returns an object { rarity, item }
+  function rollOnce(){
+    const rarity = pickRarity();
+    const item = pickItemForRarity(rarity);
+    return { rarity, item };
+  }
+
+  // rollTen with guarantee: at least one rare or better
+  function rollTen(){
+    const results = [];
+    let gotRareOrBetter = false;
+    for (let i=0;i<9;i++){
+      const r = rollOnce();
+      results.push(r);
+      if (r.rarity !== 'common') gotRareOrBetter = true;
+    }
+    // final roll: if none yet, force a rare-or-better by sampling until rare or better
+    if (!gotRareOrBetter) {
+      // simple approach: pick among rare/epic/legend with normalized relative probabilities
+      const poolR = rarities.filter(r => r.id !== 'common');
+      const sum = poolR.reduce((s,r)=>s+r.prob,0);
+      const scaled = poolR.map(r => ({ id: r.id, prob: r.prob / sum }));
+      // cumulative
+      let acc=0;
+      const cd = scaled.map(s=> (acc+=s.prob, {id:s.id, cutoff:acc}) );
+      const rv = rand();
+      let sel = cd[cd.length-1].id;
+      for (let e of cd) if (rv < e.cutoff) { sel = e.id; break; }
+      const item = pickItemForRarity(sel);
+      results.push({rarity: sel, item});
+    } else {
+      results.push( rollOnce() );
+    }
+    return results;
+  }
+
+  // compute a simple "luck score" for leaderboard: legendary=100, epic=25, rare=5, common=1 per item
+  function scoreForResults(results){
+    let s=0;
+    for (let r of results){
+      if (r.rarity==='legend') s+=100;
+      else if (r.rarity==='epic') s+=25;
+      else if (r.rarity==='rare') s+=5;
+      else s+=1;
+    }
+    return s;
+  }
+
+  // ---------- EVENTS ----------
+  $('#roll1').addEventListener('click', ()=> {
+    const r = rollOnce();
+    revealSequence([r.item], ()=> {
+      addToInventory({ name: r.item.name, rarity: r.rarity, t: Date.now() });
+      saveScore(scoreForResults([r]));
+      renderInventory();
+      renderLeaderboard();
+    });
+  });
+
+  $('#roll10').addEventListener('click', ()=> {
+    const res = rollTen();
+    const items = res.map(r=> r.item);
+    revealSequence(items, ()=> {
+      // push each into inventory
+      res.forEach(r => addToInventory({ name: r.item.name, rarity: r.rarity, t: Date.now() }));
+      const score = scoreForResults(res);
+      saveScore(score);
+      renderInventory();
+      renderLeaderboard();
+      // brief toast (accessible alert)
+      seedEl.textContent = `Score ${score}`;
+    });
+  });
+
+  $('#reset').addEventListener('click', ()=> {
+    if (!confirm('Clear saved inventory and leaderboard?')) return;
+    state = { inventory: [], pulls: 0, stats: {}, leaderboard: [] };
+    saveState(state);
+    renderInventory();
+    renderLeaderboard();
+    reel.innerHTML = '';
+  });
+
+  // ---------- Startup ----------
+  renderInventory();
+  renderLeaderboard();
+
+  // seed: show rarity distribution in console for debugging
+  console.table(rarities);
+})();
+</script>
+</body>
+</html>
