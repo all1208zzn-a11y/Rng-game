@@ -42,10 +42,11 @@
 <body>
   <div class="wrap">
     <header>
-      <h1>✨ Tiny RNG Pack Opener</h1>
+      <h1>✨ Tiny RNG + Coding Quiz Game</h1>
       <div class="controls">
         <button id="roll1">Roll ×1</button>
         <button id="roll10">Roll ×10</button>
+        <button class="secondary" id="startQuiz">Start Quiz</button>
         <button class="secondary" id="reset">Reset Data</button>
       </div>
     </header>
@@ -84,6 +85,16 @@
           <div class="small">Local leaderboard (best luck score)</div>
           <div id="leaderboard" class="inventory"></div>
         </div>
+        <div>
+          <div class="small">Coding quiz</div>
+          <div id="quiz" class="inventory">
+            <div id="quiz-question" class="inv-item">Press Start Quiz</div>
+            <div id="quiz-choices" style="display:flex;flex-direction:column;gap:6px;padding:6px;"></div>
+            <div class="inv-item"><span>Score</span><span id="quiz-score">0</span></div>
+            <div class="inv-item"><span>Streak</span><span id="quiz-streak">0</span></div>
+          </div>
+        </div>
+
       </aside>
     </div>
 
@@ -119,6 +130,29 @@
     { name: 'Bronze Idol', rarity: 'rare' },
     { name: 'Emerald Amulet', rarity: 'epic' },
     { name: 'Dragonfire Blade', rarity: 'legend' },
+  ];
+
+  const codeQuestions = [
+    {
+      q: "What is logged? const a = [1,2,3]; console.log(a.at(-1));",
+      choices: ["1", "2", "3", "undefined"],
+      answer: 2
+    },
+    {
+      q: "Which array method returns a new array and leaves the original unchanged?",
+      choices: ["splice", "push", "map", "sort"],
+      answer: 2
+    },
+    {
+      q: "What is the result of typeof null in JavaScript?",
+      choices: ["null", "object", "undefined", "number"],
+      answer: 1
+    },
+    {
+      q: "What does Number('') evaluate to?",
+      choices: ["0", "NaN", "undefined", "''"],
+      answer: 0
+    }
   ];
 
   // ---------- UTILITIES ----------
@@ -188,12 +222,19 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
   }
   let state = loadState();
+  let quizScore = 0;
+  let quizStreak = 0;
+  let activeQuestion = null;
 
   // ---------- UI ----------
   const reel = $('#reel');
   const invEl = $('#inventory');
   const lbEl = $('#leaderboard');
   const seedEl = $('#seed');
+  const quizQEl = $('#quiz-question');
+  const quizChoicesEl = $('#quiz-choices');
+  const quizScoreEl = $('#quiz-score');
+  const quizStreakEl = $('#quiz-streak');
 
   // show probability text in sidebar
   function updateProbUI(){
@@ -330,6 +371,50 @@
     return s;
   }
 
+
+  function updateQuizStats(){
+    quizScoreEl.textContent = String(quizScore);
+    quizStreakEl.textContent = String(quizStreak);
+  }
+
+  function nextQuestion(){
+    activeQuestion = codeQuestions[Math.floor(rand() * codeQuestions.length)];
+    quizQEl.textContent = activeQuestion.q;
+    quizChoicesEl.innerHTML = '';
+    activeQuestion.choices.forEach((choice, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'secondary';
+      btn.style.textAlign = 'left';
+      btn.textContent = choice;
+      btn.addEventListener('click', () => answerQuestion(idx));
+      quizChoicesEl.appendChild(btn);
+    });
+  }
+
+  function answerQuestion(idx){
+    if (!activeQuestion) return;
+    if (idx === activeQuestion.answer){
+      quizScore += 10;
+      quizStreak += 1;
+      seedEl.textContent = 'Correct! +10 quiz points';
+      if (quizStreak % 3 === 0){
+        const bonus = rollOnce();
+        revealSequence([bonus.item], ()=> {
+          addToInventory({ name: bonus.item.name, rarity: bonus.rarity, t: Date.now() });
+          saveScore(scoreForResults([bonus]));
+          renderInventory();
+          renderLeaderboard();
+  updateQuizStats();
+        });
+      }
+    } else {
+      quizStreak = 0;
+      seedEl.textContent = `Wrong. Answer: ${activeQuestion.choices[activeQuestion.answer]}`;
+    }
+    updateQuizStats();
+    nextQuestion();
+  }
+
   // ---------- EVENTS ----------
   $('#roll1').addEventListener('click', ()=> {
     const r = rollOnce();
@@ -338,6 +423,7 @@
       saveScore(scoreForResults([r]));
       renderInventory();
       renderLeaderboard();
+  updateQuizStats();
     });
   });
 
@@ -351,9 +437,15 @@
       saveScore(score);
       renderInventory();
       renderLeaderboard();
+  updateQuizStats();
       // brief toast (accessible alert)
       seedEl.textContent = `Score ${score}`;
     });
+  });
+
+  $('#startQuiz').addEventListener('click', ()=> {
+    updateQuizStats();
+    nextQuestion();
   });
 
   $('#reset').addEventListener('click', ()=> {
@@ -362,12 +454,14 @@
     saveState(state);
     renderInventory();
     renderLeaderboard();
+  updateQuizStats();
     reel.innerHTML = '';
   });
 
   // ---------- Startup ----------
   renderInventory();
   renderLeaderboard();
+  updateQuizStats();
 
   // seed: show rarity distribution in console for debugging
   console.table(rarities);
